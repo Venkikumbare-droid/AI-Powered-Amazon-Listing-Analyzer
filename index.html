@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<title>Amazon Listing Analyzer</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: sans-serif; padding: 2rem; background: #e0d9d9; color: #111; }
+  .container { max-width: 700px; margin: 0 auto; }
+  h1 { font-size: 24px; font-weight: 600; margin-bottom: 6px; }
+  p.sub { font-size: 14px; color: #3c8ccf; margin-bottom: 2rem; }
+  .card { background: white; border: 1px solid #e0e0e0; border-radius: 12px; padding: 1.5rem; margin-bottom: 1rem; }
+  label { font-size: 13px; color: #555; display: block; margin-bottom: 5px; }
+  input, textarea { width: 100%; border: 1px solid #ddd; border-radius: 8px; padding: 10px 12px; font-size: 14px; margin-bottom: 1rem; resize: vertical; font-family: sans-serif; }
+  textarea { min-height: 100px; }
+  button { width: 100%; padding: 12px; background: #111; color: white; border: none; border-radius: 8px; font-size: 15px; font-weight: 500; cursor: pointer; }
+  button:hover { background: #333; }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+  .tabs { display: flex; gap: 8px; margin-bottom: 1.5rem; }
+  .tab { flex: 1; padding: 10px; background: white; border: 1px solid #ddd; border-radius: 8px; font-size: 14px; font-weight: 500; cursor: pointer; text-align: center; color: #555; }
+  .tab.active { background: #111; color: white; border-color: #111; }
+  .upload-area { border: 2px dashed #ddd; border-radius: 12px; padding: 2rem; text-align: center; cursor: pointer; margin-bottom: 1rem; background: #fafafa; }
+  .upload-area:hover { border-color: #111; }
+  .upload-area.dragover { border-color: #3c8ccf; background: #f0f7ff; }
+  .upload-icon { font-size: 2rem; margin-bottom: 8px; }
+  .upload-text { font-size: 14px; color: #666; }
+  .upload-text span { color: #3c8ccf; font-weight: 500; }
+  #fileInput { display: none; }
+  #previewImg { width: 100%; border-radius: 8px; margin-bottom: 1rem; display: none; max-height: 300px; object-fit: contain; }
+  .scores { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 1rem; }
+  .score-box { background: #f5f5f5; border-radius: 8px; padding: 1rem; text-align: center; }
+  .score-num { font-size: 22px; font-weight: 600; }
+  .score-lbl { font-size: 11px; color: #666; margin-top: 3px; }
+  .result-block { background: #f9f9f9; border-radius: 8px; padding: 1rem; margin-bottom: 0.75rem; }
+  .result-label { font-size: 11px; font-weight: 600; color: #888; text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 6px; }
+  .result-text { font-size: 14px; line-height: 1.6; }
+  .keywords { display: flex; flex-wrap: wrap; gap: 6px; }
+  .kw { background: #e8f0fe; color: #1a56db; font-size: 12px; padding: 3px 10px; border-radius: 99px; }
+  #results { display: none; }
+  #loading { display: none; text-align: center; padding: 1.5rem; color: #666; font-size: 14px; }
+  #errorBox { background: #fff0f0; border: 1px solid #ffcccc; border-radius: 8px; padding: 1rem; margin-bottom: 1rem; font-size: 13px; color: #cc0000; display: none; }
+  .mode-text { display: block; }
+  .mode-image { display: none; }
+</style>
+</head>
+<body>
+<div class="container">
+  <h1>Amazon Listing Analyzer</h1>
+  <p class="sub">Paste text or upload a screenshot — get AI-powered improvements instantly</p>
+
+  <div class="card">
+    <!-- Tabs -->
+    <div class="tabs">
+      <div class="tab active" id="tabText" onclick="switchTab('text')">Text Input</div>
+      <div class="tab" id="tabImage" onclick="switchTab('image')">Image Upload</div>
+    </div>
+
+    <!-- Text Mode -->
+    <div class="mode-text" id="modeText">
+      <label>Product Title</label>
+      <input type="text" id="title" placeholder="e.g. Wireless Bluetooth Headphones Over Ear" />
+      <label>Product Description</label>
+      <textarea id="description" placeholder="e.g. These headphones feature 30 hour battery life..."></textarea>
+    </div>
+
+    <!-- Image Mode -->
+    <div class="mode-image" id="modeImage">
+      <div class="upload-area" id="uploadArea" onclick="document.getElementById('fileInput').click()">
+        <div class="upload-icon">📸</div>
+        <div class="upload-text">Drop your Amazon screenshot here or <span>browse</span></div>
+        <div style="font-size:12px; color:#999; margin-top:6px;">Supports JPG, PNG, WEBP</div>
+      </div>
+      <input type="file" id="fileInput" accept="image/*" onchange="handleFile(event)" />
+      <img id="previewImg" alt="Preview" />
+    </div>
+
+    <button id="analyzeBtn" onclick="analyze()">Analyze & Improve</button>
+  </div>
+
+  <div id="loading">Analyzing with AI... please wait ⏳</div>
+  <div id="errorBox"></div>
+
+  <div id="results">
+    <div class="scores">
+      <div class="score-box"><div class="score-num" id="scoreTitle">—</div><div class="score-lbl">Title score</div></div>
+      <div class="score-box"><div class="score-num" id="scoreDesc">—</div><div class="score-lbl">Description score</div></div>
+      <div class="score-box"><div class="score-num" id="scoreKw">—</div><div class="score-lbl">Keyword strength</div></div>
+    </div>
+    <div class="card">
+      <div class="result-block"><div class="result-label">Improved Title</div><div class="result-text" id="improvedTitle"></div></div>
+      <div class="result-block"><div class="result-label">Top Keywords</div><div class="keywords" id="keywords"></div></div>
+      <div class="result-block"><div class="result-label">Improved Description</div><div class="result-text" id="improvedDesc"></div></div>
+      <div class="result-block"><div class="result-label">What to Fix</div><div class="result-text" id="suggestions"></div></div>
+    </div>
+  </div>
+</div>
+
+<script>
+  let currentMode = 'text';
+  let uploadedImageBase64 = null;
+  let uploadedImageType = null;
+
+  function switchTab(mode) {
+    currentMode = mode;
+    document.getElementById('tabText').classList.toggle('active', mode === 'text');
+    document.getElementById('tabImage').classList.toggle('active', mode === 'image');
+    document.getElementById('modeText').style.display = mode === 'text' ? 'block' : 'none';
+    document.getElementById('modeImage').style.display = mode === 'image' ? 'block' : 'none';
+    document.getElementById('results').style.display = 'none';
+    document.getElementById('errorBox').style.display = 'none';
+  }
+
+  // Drag and drop
+  const uploadArea = document.getElementById('uploadArea');
+  uploadArea.addEventListener('dragover', e => { e.preventDefault(); uploadArea.classList.add('dragover'); });
+  uploadArea.addEventListener('dragleave', () => uploadArea.classList.remove('dragover'));
+  uploadArea.addEventListener('drop', e => {
+    e.preventDefault();
+    uploadArea.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) processImage(e.dataTransfer.files[0]);
+  });
+
+  function handleFile(event) {
+    if (event.target.files[0]) processImage(event.target.files[0]);
+  }
+
+  function processImage(file) {
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      uploadedImageBase64 = e.target.result.split(',')[1];
+      uploadedImageType = file.type;
+      const preview = document.getElementById('previewImg');
+      preview.src = e.target.result;
+      preview.style.display = 'block';
+      uploadArea.style.display = 'none';
+    };
+    reader.readAsDataURL(file);
+  }
+
+  async function analyze() {
+    document.getElementById('errorBox').style.display = 'none';
+    document.getElementById('results').style.display = 'none';
+
+    if (currentMode === 'text') {
+      const title = document.getElementById('title').value.trim();
+      const description = document.getElementById('description').value.trim();
+      if (!title || !description) { showError('Please fill in title and description.'); return; }
+      await analyzeText(title, description);
+    } else {
+      if (!uploadedImageBase64) { showError('Please upload an image first.'); return; }
+      await analyzeImage();
+    }
+  }
+
+  async function analyzeText(title, description) {
+    showLoading(true);
+    try {
+      const res = await fetch('/analyze', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ title, description })
+      });
+      const result = await res.json();
+      if (result.error) { showError('Error: ' + result.error); return; }
+      displayResults(result);
+    } catch(e) { showError('Error: ' + e.message); }
+    showLoading(false);
+  }
+
+  async function analyzeImage() {
+    showLoading(true);
+    try {
+      const res = await fetch('/analyze-image', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ imageBase64: uploadedImageBase64, imageType: uploadedImageType })
+      });
+      const result = await res.json();
+      if (result.error) { showError('Error: ' + result.error); return; }
+      displayResults(result);
+    } catch(e) { showError('Error: ' + e.message); }
+    showLoading(false);
+  }
+
+  function displayResults(result) {
+    document.getElementById('scoreTitle').textContent = result.titleScore + '/10';
+    document.getElementById('scoreDesc').textContent = result.descScore + '/10';
+    document.getElementById('scoreKw').textContent = result.keywordScore + '/10';
+    document.getElementById('improvedTitle').textContent = result.improvedTitle;
+    document.getElementById('improvedDesc').textContent = result.improvedDescription;
+    document.getElementById('suggestions').textContent = result.suggestions;
+    const kwEl = document.getElementById('keywords');
+    kwEl.innerHTML = '';
+    result.keywords.forEach(k => {
+      const s = document.createElement('span');
+      s.className = 'kw';
+      s.textContent = k;
+      kwEl.appendChild(s);
+    });
+    document.getElementById('results').style.display = 'block';
+  }
+
+  function showError(msg) {
+    const el = document.getElementById('errorBox');
+    el.textContent = msg;
+    el.style.display = 'block';
+    showLoading(false);
+  }
+
+  function showLoading(show) {
+    document.getElementById('loading').style.display = show ? 'block' : 'none';
+    document.getElementById('analyzeBtn').disabled = show;
+  }
+</script>
+</body>
+</html>
